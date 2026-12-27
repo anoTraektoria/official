@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Панель директора</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2312335c'/><polygon points='32,14 58,26 32,38 6,26' fill='%23a8cdf5'/><rect x='26' y='34' width='12' height='16' fill='%231f6feb'/><circle cx='52' cy='30' r='3' fill='%23d6e8fb'/></svg>">
+<style>
+:root{
+  --bg:#eef6ff; --surface:#ffffff; --text:#0f2540; --muted:#4a607a;
+  --dark-blue:#12335c; --soft-blue:#a8cdf5; --light-blue:#d6e8fb;
+  --accent:#1f6feb; --accent-hover:#1558c0; --red:#c0392b;
+  --shadow:0 6px 24px rgba(18,51,92,.12); --radius:16px; --tr:.35s cubic-bezier(.4,0,.2,1);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);
+  min-height:100vh;padding:30px 16px;transition:var(--tr)}
+h1{text-align:center;margin-bottom:24px;
+  background:linear-gradient(90deg,var(--accent),var(--dark-blue),var(--accent));
+  background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:shine 4s linear infinite, fadeUp .6s ease both}
+@keyframes shine{to{background-position:200% center}}
+.card{background:var(--surface);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);
+  max-width:520px;margin:0 auto 16px;border-left:4px solid var(--accent);animation:fadeUp .4s ease both;
+  transition:var(--tr)}
+.card:hover{box-shadow:0 12px 34px rgba(31,111,235,.25);transform:translateY(-3px)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+input,textarea,select{width:100%;padding:12px 14px;margin:8px 0;border:2px solid var(--soft-blue);
+  border-radius:12px;font-size:15px;background:var(--bg);color:var(--text);outline:none;transition:var(--tr)}
+input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(31,111,235,.25)}
+button{padding:12px 22px;border:none;border-radius:12px;background:var(--accent);color:#fff;
+  font-weight:600;cursor:pointer;transition:var(--tr);margin-top:8px;position:relative;overflow:hidden}
+button:hover{background:var(--accent-hover);transform:translateY(-2px)}
+button:active{transform:scale(.96)}
+button.gold{background:var(--dark-blue)}button.gold:hover{background:var(--accent)}
+button.danger{background:var(--red)}
+.step{display:none}.step.active{display:block;animation:fadeUp .4s ease both}
+.error{color:var(--red);font-weight:600;margin-top:8px;font-size:14px}
+.hidden{display:none}
+#panel{max-width:1000px;margin:0 auto;animation:fadeUp .5s ease both}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.tabs button{background:var(--soft-blue);color:var(--dark-blue);padding:10px 16px}
+.tabs button.active{background:var(--dark-blue);color:#fff;transform:translateY(-2px)}
+#editor-box{background:var(--surface);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);
+  border-left:4px solid var(--accent);animation:fadeUp .4s ease both}
+#editor-box textarea{min-height:90px}
+a.back{display:inline-block;margin-bottom:16px;color:var(--accent);text-decoration:none;font-weight:600;
+  transition:var(--tr)}
+a.back:hover{transform:translateX(-4px)}
+.item-row{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:10px 14px;border-bottom:1px solid rgba(128,128,128,.15);animation:fadeUp .3s ease both}
+.item-row button{margin:0;padding:8px 14px;font-size:13px}
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← На главную</a>
+<h1>Панель директора</h1>
+
+<div class="card step active" id="step1">
+  <h2>Шаг 1 из 3 — Введите имя</h2>
+  <input id="nameInput" placeholder="">
+  <button onclick="checkName()">Далее</button>
+  <div class="error" id="err1"></div>
+</div>
+<div class="card step" id="step2">
+  <h2>Шаг 2 из 3 — Введите пароль</h2>
+  <input id="passInput" type="password" placeholder="">
+  <button onclick="checkPass()">Далее</button>
+  <div class="error" id="err2"></div>
+</div>
+<div class="card step" id="step3">
+  <h2>Шаг 3 из 3 — Введите пин-код</h2>
+  <input id="pinInput" type="password" placeholder="">
+  <button onclick="checkPin()">Войти</button>
+  <div class="error" id="err3"></div>
+</div>
+
+<div id="panel" class="hidden">
+  <div class="tabs">
+    <button class="active" data-tab="reviews">Отзывы (модерация)</button>
+    <button data-tab="administration">Администрация</button>
+    <button data-tab="teachers">Педсостав</button>
+    <button data-tab="blacklist">Чёрный список</button>
+  </div>
+  <div id="editor-box"></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+const DIRECTOR_NAME = 'Цихончик Кирилл';
+const DIRECTOR_PASS = 'tsihonK2013traekt';
+const DIRECTOR_PIN  = '2013';
+
+function goStep(n){
+  document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));
+  document.getElementById('step'+n).classList.add('active');
+}
+function checkName(){
+  if(document.getElementById('nameInput').value.trim() === DIRECTOR_NAME) goStep(2);
+  else document.getElementById('err1').textContent = 'Неверное имя';
+}
+function checkPass(){
+  if(document.getElementById('passInput').value === DIRECTOR_PASS) goStep(3);
+  else document.getElementById('err2').textContent = 'Неверный пароль';
+}
+function checkPin(){
+  if(document.getElementById('pinInput').value === DIRECTOR_PIN){
+    document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));
+    document.getElementById('panel').classList.remove('hidden');
+    loadTab('reviews');
+  } else document.getElementById('err3').textContent = 'Неверный пин-код';
+}
+
+const SUBJECTS = ['Учитель математики','Учитель русского языка и литературы','Учитель физики',
+'Учитель химии','Учитель биологии','Учитель истории','Учитель обществознания','Учитель географии',
+'Учитель информатики','Учитель английского языка','Учитель немецкого языка','Учитель французского языка',
+'Учитель физкультуры','Учитель ОБЖ','Учитель ИЗО','Учитель музыки','Учитель технологии',
+'Учитель астрономии','Учитель экологии','Учитель экономики','Учитель права','Учитель психологии',
+'Учитель-логопед','Учитель начальных классов','Учитель-дефектолог','Учитель хореографии'];
+
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  loadTab(b.dataset.tab);
+});
+
+function loadTab(tab){
+  const box = document.getElementById('editor-box');
+
+  if(tab === 'reviews'){
+    box.innerHTML = `<h2>Отзывы на модерации</h2><div id="modList"></div>
+      <h2 style="margin-top:20px">Одобренные отзывы</h2><div id="appList"></div>`;
+    db.collection('reviews').onSnapshot(snap=>{
+      const all = snap.docs.map(d=>({id:d.id, ...d.data()}));
+      const mod = all.filter(r=>!r.approved);
+      const app = all.filter(r=>r.approved);
+      document.getElementById('modList').innerHTML = mod.length ? mod.map(r=>`
+        <div class="card" style="max-width:100%">
+          <b>${r.name}</b> (${r.email}) — ★${r.rating}<br>
+          <p style="margin:8px 0">${r.text}</p>
+          <button class="gold" onclick="approve('${r.id}')">Одобрить</button>
+          <button class="danger" onclick="delDoc('reviews','${r.id}')">Удалить</button>
+        </div>`).join('') : '<p>Нет отзывов на модерации.</p>';
+      document.getElementById('appList').innerHTML = app.length ? app.map(r=>`
+        <div class="card" style="max-width:100%">
+          <b>${r.name}</b> — ★${r.rating}<br>
+          <p style="margin:8px 0">${r.text}</p>
+          <button class="danger" onclick="delDoc('reviews','${r.id}')">Удалить</button>
+        </div>`).join('') : '<p>Пока нет одобренных.</p>';
+    });
+  }
+
+  else if(tab === 'administration'){
+    box.innerHTML = `
+      <h2>Добавить сотрудника</h2>
+      <input id="aPos" placeholder="Должность">
+      <input id="aFio" placeholder="ФИО">
+      <input id="aPhoto" placeholder="URL аватарки (если нет — оставьте пустым)">
+      <button onclick="addAdmin()">Добавить</button>
+      <h2 style="margin-top:20px">Сотрудники</h2><div id="aList"></div>`;
+    db.collection('administration').onSnapshot(snap=>{
+      document.getElementById('aList').innerHTML = snap.docs.map(d=>{
+        const x = d.data();
+        return `<div class="item-row"><div><b>${x.pos}</b> — ${x.fio}</div>
+          <button class="danger" onclick="delDoc('administration','${d.id}')">Удалить</button></div>`;
+      }).join('') || '<p>Сотрудников пока нет.</p>';
+    });
+  }
+
+  else if(tab === 'teachers'){
+    box.innerHTML = `
+      <h2>Добавить учителя</h2>
+      <input id="tFio" placeholder="ФИО">
+      <select id="tSubj">${SUBJECTS.map(s=>`<option>${s}</option>`).join('')}<option>Другое</option></select>
+      <input id="tPhoto" placeholder="URL фото">
+      <button onclick="addTeacher()">Добавить</button>
+      <h2 style="margin-top:20px">Учителя</h2><div id="tList"></div>`;
+    db.collection('teachers').onSnapshot(snap=>{
+      document.getElementById('tList').innerHTML = snap.docs.map(d=>{
+        const x = d.data();
+        return `<div class="item-row"><div><b>${x.fio}</b> — ${x.subject}</div>
+          <button class="danger" onclick="delDoc('teachers','${d.id}')">Удалить</button></div>`;
+      }).join('') || '<p>Учителей пока нет.</p>';
+    });
+  }
+
+  else if(tab === 'blacklist'){
+    box.innerHTML = `
+      <h2>Добавить в чёрный список</h2>
+      <input id="bWho" placeholder="Кто">
+      <input id="bReason" placeholder="Причина">
+      <input id="bDate" placeholder="Дата (ДД.ММ.ГГГГ)">
+      <button onclick="addBlack()">Добавить</button>
+      <h2 style="margin-top:20px">Список</h2><div id="bList"></div>`;
+    db.collection('blacklist').onSnapshot(snap=>{
+      document.getElementById('bList').innerHTML = snap.docs.map(d=>{
+        const x = d.data();
+        return `<div class="item-row"><div><b>${x.who}</b> — ${x.reason}</div>
+          <button class="danger" onclick="delDoc('blacklist','${d.id}')">Удалить</button></div>`;
+      }).join('') || '<p>Список пуст.</p>';
+    });
+  }
+}
+
+function approve(id){ db.collection('reviews').doc(id).update({approved:true}); }
+function delDoc(col,id){ if(confirm('Удалить?')) db.collection(col).doc(id).delete(); }
+function addAdmin(){
+  db.collection('administration').add({
+    pos:document.getElementById('aPos').value,
+    fio:document.getElementById('aFio').value,
+    photoUrl:document.getElementById('aPhoto').value
+  });
+}
+function addTeacher(){
+  db.collection('teachers').add({
+    fio:document.getElementById('tFio').value,
+    subject:document.getElementById('tSubj').value,
+    photoUrl:document.getElementById('tPhoto').value
+  });
+}
+function addBlack(){
+  db.collection('blacklist').add({
+    who:document.getElementById('bWho').value,
+    reason:document.getElementById('bReason').value,
+    date:document.getElementById('bDate').value
+  });
+}
+</script>
+</body>
+</html>
